@@ -4,6 +4,9 @@ import pyttsx3
 import musiclibrary
 import os
 from openai import OpenAI
+from ctypes import cast, POINTER
+from comtypes import CLSCTX_ALL
+from pycaw.pycaw import AudioUtilities, IAudioEndpointVolume
 
 # Register Brave browser
 brave_path = r"C:\Users\farha\AppData\Local\BraveSoftware\Brave-Browser\Application\brave.exe"
@@ -33,43 +36,112 @@ def aiProcess(command):
     )
     return completion.choices[0].message.content
 
-def processCommand(c):
+def listenCommand():
+    with sr.Microphone() as source:
+        recognizer.adjust_for_ambient_noise(source, duration=0.5)
+        print("Listening...")
+        audio = recognizer.listen(
+            source,
+            timeout=None,
+            phrase_time_limit=7
+        )
+
+    command = recognizer.recognize_google(audio)
+    return command
+
+def waitForWakeWord():
+    with sr.Microphone() as source:
+        recognizer.adjust_for_ambient_noise(source, duration=1)
+
+        print("Waiting for wake word...")
+
+        while True:
+            try:
+                audio = recognizer.listen(
+                        source,
+                        timeout=5,
+                        phrase_time_limit=3
+                    )
+
+                print("Wake word audio captured!")
+                text = recognizer.recognize_google(audio).lower()
+
+                print("Heard:", text)
+
+                if "hey jarvis" in text or text.strip() == "jarvis":
+                    print("Wake word detected!")
+                    speak("Yes, how can I help you?")
+                    return
+
+            except sr.UnknownValueError:
+                continue
+
+            except sr.WaitTimeoutError:
+                continue
+
+            except sr.RequestError:
+                print("Speech recognition service unavailable.")
+
+def set_volume(level):
+    devices = AudioUtilities.GetSpeakers()
+    volume = devices.EndpointVolume
+
+    volume.SetMasterVolumeLevelScalar(level / 100, None)
+
+def processCommand(c, voice=True):
     c = c.lower()
-    print(f"Processing command: {c}")  # debug
+    print(f"Processing command: {c}")
+
+    response = ""
+
     if "open google" in c:
-        speak("Opening Google")
+        response = "Opening Google"
         webbrowser.get('brave').open("https://google.com")
 
     elif "open youtube" in c:
-        speak("Opening youtube")
+        response = "Opening YouTube"
         webbrowser.get('brave').open("https://youtube.com")
 
     elif "open chess" in c:
-        speak("Opening chess")
+        response = "Opening Chess"
         webbrowser.get('brave').open("https://www.chess.com/home")
 
     elif "open erp" in c:
-        speak("Opening your ERP")
+        response = "Opening your ERP"
         webbrowser.open("http://globalinstitutes.in/")
 
     elif "open github" in c:
-        speak("Opening github")
+        response = "Opening GitHub"
         webbrowser.get('brave').open("https://github.com/")
 
     elif "open linkedin" in c:
-        speak("Opening linkedin")
+        response = "Opening LinkedIn"
         webbrowser.open("https://www.linkedin.com/in/farhanalam0605")
 
     elif c.startswith("play"):
         song = c.split(" ")[1]
-        speak(f"Playing {song}")
+        response = f"Playing {song}"
         link = musiclibrary.music[song]
         webbrowser.get('brave').open(link)
 
+    elif "volume" in c:
+            try:
+                level = int(''.join(filter(str.isdigit, c)))
+                level = max(0, min(level, 100))
+
+                set_volume(level)
+                response = f"Volume set to {level}%"
+
+            except ValueError:
+                response = "Please specify a volume between 0 and 100."
+
     else:
-        # Let OpenAI handles the request
-        output = aiProcess(c)
-        speak(output)
+        response = aiProcess(c)
+
+    if voice:
+        speak(response)
+
+    return response
 
 if __name__ == "__main__":
     speak("Initializing Jarvis....")
@@ -100,3 +172,7 @@ if __name__ == "__main__":
             print("Could not understand wake word")
         except Exception as e:
             print("Error: {0}".format(e))
+
+
+        #  python gui.py
+        #  cd Jarvis
