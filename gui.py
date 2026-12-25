@@ -1,6 +1,6 @@
 import customtkinter as ctk
 import threading
-from main import processCommand, listenCommand, waitForWakeWord
+from main import processCommand, listenCommand, waitForWakeWord, stop_speaking
 
 # Appearance
 ctk.set_appearance_mode("dark")
@@ -126,7 +126,7 @@ def wake_word_worker():
             app.after(0, lambda r=response: display_message("JARVIS: " + str(r)))
 
         except Exception as e:
-            print("Wake word error:", e)
+            print("Wake word error:", repr(e))
 
 # Input frame
 input_frame = ctk.CTkFrame(
@@ -154,6 +154,18 @@ send_button = ctk.CTkButton(
     command=send_command
 )
 send_button.pack(side="left")
+
+#Stop button
+stop_button = ctk.CTkButton(
+    input_frame,
+    text="STOP",
+    width=80,
+    height=45,
+    fg_color="#B22222",
+    hover_color="#8B0000",
+    command=stop_speaking
+)
+stop_button.pack(side="left", padx=8)
 
 # Footer
 footer = ctk.CTkLabel(

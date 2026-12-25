@@ -7,6 +7,9 @@ from openai import OpenAI
 from ctypes import cast, POINTER
 from comtypes import CLSCTX_ALL
 from pycaw.pycaw import AudioUtilities, IAudioEndpointVolume
+import psutil #system monitoring library
+import pyautogui #Screenshots
+import time
 
 # Register Brave browser
 brave_path = r"C:\Users\farha\AppData\Local\BraveSoftware\Brave-Browser\Application\brave.exe"
@@ -20,6 +23,9 @@ def speak(text):
     engine.setProperty('volume', 1.0)    # 0.0 to 1.0
     engine.say(text)
     engine.runAndWait()
+
+def stop_speaking():
+    pass
 
 def aiProcess(command):
     client = OpenAI(
@@ -88,6 +94,59 @@ def set_volume(level):
 
     volume.SetMasterVolumeLevelScalar(level / 100, None)
 
+def change_volume(amount):
+    devices = AudioUtilities.GetSpeakers()
+    volume = devices.EndpointVolume
+
+    current = volume.GetMasterVolumeLevelScalar() * 100
+    new_volume = max(0, min(100, current + amount))
+
+    volume.SetMasterVolumeLevelScalar(new_volume / 100, None)
+
+    return int(new_volume)
+
+
+def mute_volume():
+    devices = AudioUtilities.GetSpeakers()
+    volume = devices.EndpointVolume
+
+    current_mute = volume.GetMute()
+    volume.SetMute(not current_mute, None)
+
+    return not current_mute
+
+def get_battery_status():
+    battery = psutil.sensors_battery()
+
+    if battery is None:
+        return "Battery information is not available."
+
+    percentage = battery.percent
+    charging = battery.power_plugged
+
+    if charging:
+        return f"Battery is {percentage}% and currently charging."
+    else:
+        return f"Battery is {percentage}% and not charging."
+
+def get_system_status():
+    cpu = psutil.cpu_percent(interval=1)
+    ram = psutil.virtual_memory().percent
+
+    return cpu, ram
+
+def take_screenshot():
+    folder = os.path.join(os.path.expanduser("~"), "Pictures", "Jarvis_Screenshots")
+    os.makedirs(folder, exist_ok=True)
+
+    filename = f"screenshot_{int(time.time())}.png"
+    filepath = os.path.join(folder, filename)
+
+    screenshot = pyautogui.screenshot()
+    screenshot.save(filepath)
+
+    return f"Screenshot saved successfully at {filepath}"
+
 def processCommand(c, voice=True):
     c = c.lower()
     print(f"Processing command: {c}")
@@ -124,6 +183,22 @@ def processCommand(c, voice=True):
         link = musiclibrary.music[song]
         webbrowser.get('brave').open(link)
 
+    elif "increase volume" in c:
+        level = change_volume(10)
+        response = f"Volume increased to {level}%"
+    
+    elif "decrease volume" in c:
+        level = change_volume(-10)
+        response = f"Volume decreased to {level}%"
+    
+    elif "unmute" in c:
+        mute_volume()
+        response = "Volume unmuted"
+    
+    elif "mute" in c:
+        mute_volume()
+        response = "Volume muted"
+
     elif "volume" in c:
             try:
                 level = int(''.join(filter(str.isdigit, c)))
@@ -134,6 +209,25 @@ def processCommand(c, voice=True):
 
             except ValueError:
                 response = "Please specify a volume between 0 and 100."
+    
+    elif "battery" in c:
+        response = get_battery_status()
+
+    elif "system status" in c:
+        cpu, ram = get_system_status()
+        response = f"CPU usage is {cpu}% and RAM usage is {ram}%."
+
+    elif "cpu" in c:
+        cpu, ram = get_system_status()
+        response = f"CPU usage is {cpu}%."
+
+    elif "ram" in c:
+        cpu, ram = get_system_status()
+        response = f"RAM usage is {ram}%."
+
+    elif "screenshot" in c or "take a picture" in c:
+        take_screenshot()
+        response = "Screenshot captured successfully."
 
     else:
         response = aiProcess(c)
