@@ -1,6 +1,8 @@
 import customtkinter as ctk
 import threading
 from main import processCommand, listenCommand, waitForWakeWord, stop_speaking
+from database import save_message, get_chat_history, clear_chat_history
+from tkinter import messagebox
 
 # Appearance
 ctk.set_appearance_mode("dark")
@@ -76,8 +78,27 @@ def send_command():
     input_box.delete(0, "end")
     display_message("YOU: " + command)
 
+    save_message("user", command)
+
     status.configure(text="THINKING...", text_color="#FFD700")
     send_button.configure(state="disabled")
+
+    def worker():
+        try:
+            response = processCommand(command, voice=False)
+        except Exception as e:
+            response = f"Error: {e}"
+
+        save_message("assistant", str(response))
+
+        app.after(0, lambda: display_message("JARVIS: " + str(response)))
+        app.after(0, lambda: status.configure(
+            text="SYSTEM READY",
+            text_color="#00E5FF"
+        ))
+        app.after(0, lambda: send_button.configure(state="normal"))
+
+    threading.Thread(target=worker, daemon=True).start()
 
 def start_listening():
     status.configure(text="LISTENING...", text_color="#00BFFF")
@@ -86,8 +107,11 @@ def start_listening():
     def worker():
         try:
             command = listenCommand()
+            save_message("user", command)
+
             app.after(0, lambda: display_message("YOU: " + command))
             response = processCommand(command, voice=True)
+            save_message("assistant", response)
 
         except Exception as e:
             response = f"Error: {e}"
@@ -101,6 +125,59 @@ def finish_voice_response(response):
     display_message("JARVIS: " + str(response))
     status.configure(text="SYSTEM READY", text_color="#00E5FF")
     mic_button.configure(state="normal")
+
+# Conversation History
+def show_history():
+    history_window = ctk.CTkToplevel(app)
+    history_window.title("JARVIS - Conversation History")
+    history_window.geometry("600x500")
+
+    history_window.attributes("-topmost", True)
+
+    history_box = ctk.CTkTextbox(
+        history_window,
+        width=560,
+        height=430,
+        font=("Arial", 14)
+    )
+    history_box.pack(padx=20, pady=20, fill="both", expand=True)
+
+    history = get_chat_history()
+
+    for role, message, timestamp in history:
+        name = "YOU" if role == "user" else "JARVIS"
+
+        history_box.insert(
+            "end",
+            f"{timestamp}\n{name}: {message}\n\n"
+        )
+
+    history_box.configure(state="disabled")
+
+    clear_button = ctk.CTkButton(
+        history_window,
+        text="CLEAR HISTORY",
+        width=150,
+        height=35,
+        fg_color="#B22222",
+        hover_color="#8B0000",
+        command=lambda: clear_history(history_box)
+    )
+    clear_button.pack(pady=(0, 15))
+
+def clear_history(history_box):
+    confirm = messagebox.askyesno(
+        "Clear History",
+        "Are you sure you want to delete all conversation history?"
+    )
+
+    if confirm:
+        clear_chat_history()
+
+        history_box.configure(state="normal")
+        history_box.delete("1.0", "end")
+        history_box.insert("end", "Conversation history cleared.")
+        history_box.configure(state="disabled")
 
 def wake_word_worker():
     while True:
@@ -118,10 +195,12 @@ def wake_word_worker():
             ))
 
             command = listenCommand()
+            save_message("user", command) # save users response in db
 
             app.after(0, lambda: display_message("YOU: " + command))
 
             response = processCommand(command, voice=True)
+            save_message("assistant", response) # save jarvis response in db
 
             app.after(0, lambda r=response: display_message("JARVIS: " + str(r)))
 
@@ -166,6 +245,16 @@ stop_button = ctk.CTkButton(
     command=stop_speaking
 )
 stop_button.pack(side="left", padx=8)
+
+# History button
+history_button = ctk.CTkButton(
+    app,
+    text="HISTORY",
+    width=100,
+    height=35,
+    command=show_history
+)
+history_button.place(x=20, y=20)
 
 # Footer
 footer = ctk.CTkLabel(
