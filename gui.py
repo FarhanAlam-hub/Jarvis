@@ -85,7 +85,7 @@ def send_command():
 
     def worker():
         try:
-            response = processCommand(command, voice=False)
+            response = processCommand(command, voice=True)
         except Exception as e:
             response = f"Error: {e}"
 

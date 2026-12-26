@@ -10,6 +10,7 @@ from pycaw.pycaw import AudioUtilities, IAudioEndpointVolume
 import psutil #system monitoring library
 import pyautogui #Screenshots
 import time
+import requests # Weather API request
 
 # Register Brave browser
 brave_path = r"C:\Users\farha\AppData\Local\BraveSoftware\Brave-Browser\Application\brave.exe"
@@ -147,6 +148,92 @@ def take_screenshot():
 
     return f"Screenshot saved successfully at {filepath}"
 
+def get_weather(city):
+    try:
+        # Get city coordinates
+        geo_url = "https://geocoding-api.open-meteo.com/v1/search"
+
+        geo_response = requests.get(
+            geo_url,
+            params={
+                "name": city,
+                "count": 1,
+                "language": "en",
+                "format": "json"
+            },
+            timeout=10
+        )
+
+        geo_data = geo_response.json()
+
+        if not geo_data.get("results"):
+            return f"Sorry, I couldn't find the city {city}."
+
+        location = geo_data["results"][0]
+
+        latitude = location["latitude"]
+        longitude = location["longitude"]
+        city_name = location["name"]
+        country = location.get("country", "")
+
+        # Get current weather
+        weather_url = "https://api.open-meteo.com/v1/forecast"
+
+        weather_response = requests.get(
+            weather_url,
+            params={
+                "latitude": latitude,
+                "longitude": longitude,
+                "current": "temperature_2m,relative_humidity_2m,apparent_temperature,weather_code,wind_speed_10m",
+                "timezone": "auto"
+            },
+            timeout=10
+        )
+
+        weather_data = weather_response.json()
+        current = weather_data["current"]
+
+        temperature = current["temperature_2m"]
+        feels_like = current["apparent_temperature"]
+        humidity = current["relative_humidity_2m"]
+        wind = current["wind_speed_10m"]
+        code = current["weather_code"]
+
+        conditions = {
+            0: "Clear sky",
+            1: "Mainly clear",
+            2: "Partly cloudy",
+            3: "Overcast",
+            45: "Foggy",
+            48: "Foggy",
+            51: "Light drizzle",
+            53: "Moderate drizzle",
+            55: "Heavy drizzle",
+            61: "Light rain",
+            63: "Moderate rain",
+            65: "Heavy rain",
+            71: "Light snowfall",
+            73: "Moderate snowfall",
+            75: "Heavy snowfall",
+            80: "Rain showers",
+            81: "Moderate rain showers",
+            82: "Heavy rain showers",
+            95: "Thunderstorm"
+        }
+
+        condition = conditions.get(code, "Unknown conditions")
+
+        return (
+            f"Current weather in {city_name}, {country}: "
+            f"{condition}. Temperature: {temperature}°C, "
+            f"feels like {feels_like}°C, "
+            f"humidity {humidity}%, "
+            f"wind speed {wind} km/h."
+        )
+
+    except Exception as e:
+        return f"Unable to fetch weather information: {e}"
+
 def processCommand(c, voice=True):
     c = c.lower()
     print(f"Processing command: {c}")
@@ -228,6 +315,13 @@ def processCommand(c, voice=True):
     elif "screenshot" in c or "take a picture" in c:
         take_screenshot()
         response = "Screenshot captured successfully."
+
+    elif any(word in c for word in ["weather", "temperature", "raining", "rain", "forecast"]):
+        if " in " in c:
+            city = c.rsplit(" in ", 1)[1].strip(" ?.!,'\"")
+            response = get_weather(city)
+        else:
+            response = "Please tell me the city name."
 
     else:
         response = aiProcess(c)
